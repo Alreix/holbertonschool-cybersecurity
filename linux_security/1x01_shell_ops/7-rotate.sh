@@ -1,15 +1,17 @@
 #!/bin/bash
-mkdir -p "$1/backups" || exit 1
 
-for file in "$1"/*.log
-do
-    if [ -f "$file" ]
-    then
-        weight=$(stat -c '%s' "$file")
+if [ ! -d "$1" ]; then
+    exit 1
+fi
 
-        if [ "$weight" -gt 1024 ]
-        then
-            gzip "$file" && mv -n "${file}.gz" "$1/backups/"
+mkdir -p "$1/backups/" || exit 1
+
+for file in "$1"/*.log; do
+    if [ -f "$file" ]; then
+        size=$(stat -c%s "$file")
+
+        if [ "$size" -gt 1024 ]; then
+            gzip "$file" && mv -n "$file.gz" "$1/backups/"
         else
             echo "Skipping small file: $(basename "$file")"
         fi
