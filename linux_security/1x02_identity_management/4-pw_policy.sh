@@ -3,7 +3,7 @@
 # Check if the required package is installed
 # Install it if it is missing
 if ! dpkg -s "$1" 2>/dev/null | grep -q '^Status: install ok installed$'; then
-    apt-get install -y "$1" || exit 1
+    apt-get install -y $1 || exit 1
 fi
 
 # Back up the original PAM configuration file
