@@ -13,7 +13,8 @@ if [ -z "$home_path" ]; then
 fi
 
 # Create the SSH directory with restrictive permissions
-mkdir -p -m 700 "$home_path/.ssh" || exit 1
+mkdir -p "$home_path/.ssh" || exit 1
+chmod 700 "$home_path/.ssh" || exit 1
 
 # Store the user's public key in authorized_keys
 echo "$2" > "$home_path/.ssh/authorized_keys" || exit 1
