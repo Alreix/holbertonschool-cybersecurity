@@ -1,2 +1,2 @@
 #!/bin/bash
-ps -p "$1" -o ppid --no-headers | awk '{print $1}'
+ps -p "$1" -o ppid= | awk '{print $1}'
