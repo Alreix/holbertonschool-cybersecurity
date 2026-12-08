@@ -43,5 +43,45 @@ check_services() {
     done
 }
 
+# Verify and restore the integrity of critical files
+check_integrity() {
+    local file filename golden_file file_hash golden_hash
+
+    # Detect failures within pipelines
+    set -o pipefail
+
+    # Iterate through the configured files
+    for file in "${FILES_TO_WATCH[@]}"; do
+
+        # Build the golden copy path
+        filename=$(basename "$file")
+        golden_file="/var/backups/sentinel/${filename}.gold"
+
+        # Calculate the MD5 hashes
+        if ! file_hash=$(md5sum "$file" | awk '{print $1}') ||
+           ! golden_hash=$(md5sum "$golden_file" | awk '{print $1}'); then
+            echo "ERROR: Failed to calculate hashes for $file" >&2
+            return 1
+        fi
+
+        # Compare the file with its golden copy
+        if [ "$file_hash" != "$golden_hash" ]; then
+
+            # Restore the modified file
+            if cp "$golden_file" "$file"; then
+                echo "FIXED: Restored $file"
+            else
+                echo "ERROR: Failed to restore $file" >&2
+                return 1
+            fi
+        else
+            echo "OK: $file integrity verified"
+        fi
+    done
+}
+
 # Run service health checks
 check_services
+
+# Run file integrity checks
+check_integrity
