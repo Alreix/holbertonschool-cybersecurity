@@ -1,0 +1,17 @@
+[Unit]
+# Describe the Sentinel periodic timer
+Description=Run Sentinel every 5 minutes
+
+[Timer]
+# Trigger the first execution 5 minutes after boot
+OnBootSec=5min
+
+# Trigger subsequent executions every 5 minutes
+OnUnitActiveSec=5min
+
+# Specify the service to activate
+Unit=sentinel.service
+
+[Install]
+# Allow the timer to start automatically at boot
+WantedBy=timers.target

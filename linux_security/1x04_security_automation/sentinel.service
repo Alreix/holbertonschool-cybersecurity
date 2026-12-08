@@ -1,11 +1,20 @@
 [Unit]
+# Describe the Sentinel security service
 Description=Sentinel Security Agent
 
 [Service]
+# Run the script once and wait for its completion
 Type=oneshot
+
+# Specify the absolute path to the script
 ExecStart=/opt/sentinel/sentinel.sh
+
+# Set the working directory to locate the configuration file
 WorkingDirectory=/opt/sentinel
+
+# Run the service with root privileges
 User=root
 
 [Install]
+# Allow the service to be enabled at system boot
 WantedBy=multi-user.target
