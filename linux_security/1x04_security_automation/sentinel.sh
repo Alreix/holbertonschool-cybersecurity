@@ -34,8 +34,8 @@ log() {
     details="$4"
 
     # Append a JSON entry to the log file
-    printf '{"timestamp":"%s","component":"%s","target":"%s","status":"%s","details":"%s"}\n' \
-        "$timestamp" "$component" "$target" "$status" "$details" >> /var/log/sentinel.log
+    printf "{\"timestamp\":\"%s\",\"component\":\"%s\",\"target\":\"%s\",\"status\":\"%s\",\"details\":\"%s\"}\n" \
+    "$timestamp" "$component" "$target" "$status" "$details" >> /var/log/sentinel.log
 }
 
 # Monitor and restart configured services
