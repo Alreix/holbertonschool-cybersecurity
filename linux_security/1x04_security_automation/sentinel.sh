@@ -27,7 +27,7 @@ log() {
     local timestamp component target status details
 
     # Generate the UTC timestamp and retrieve arguments
-    timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    timestamp=$(date -u +%FT%TZ)
     component="$1"
     target="$2"
     status="$3"
