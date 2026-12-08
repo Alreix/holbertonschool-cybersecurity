@@ -22,6 +22,22 @@ for required_var in SERVICES FILES_TO_WATCH ALLOWED_PORTS; do
     fi
 done
 
+# Write structured JSON logs
+log() {
+    local timestamp component target status details
+
+    # Generate the UTC timestamp and retrieve arguments
+    timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    component="$1"
+    target="$2"
+    status="$3"
+    details="$4"
+
+    # Append a JSON entry to the log file
+    printf '{"timestamp":"%s","component":"%s","target":"%s","status":"%s","details":"%s"}\n' \
+        "$timestamp" "$component" "$target" "$status" "$details" >> /var/log/sentinel.log
+}
+
 # Monitor and restart configured services
 check_services() {
     local svc
@@ -32,12 +48,15 @@ check_services() {
         # Check whether the service is running
         if pgrep -f "$svc" >/dev/null; then
             echo "OK: $svc is running"
+            log "SERVICE" "$svc" "OK" "$svc is running"
         else
             # Attempt to restart the stopped service
             if eval "$svc"; then
                 echo "FIXED: Restarted $svc"
+                log "SERVICE" "$svc" "FIXED" "Restarted $svc"
             else
                 echo "ERROR: Failed to restart $svc" >&2
+                log "SERVICE" "$svc" "ALERT" "Failed to restart $svc"
             fi
         fi
     done
@@ -61,6 +80,7 @@ check_integrity() {
         if ! file_hash=$(md5sum "$file" | awk '{print $1}') ||
            ! golden_hash=$(md5sum "$golden_file" | awk '{print $1}'); then
             echo "ERROR: Failed to calculate hashes for $file" >&2
+            log "INTEGRITY" "$file" "ALERT" "Failed to calculate hashes"
             return 1
         fi
 
@@ -70,28 +90,25 @@ check_integrity() {
             # Restore the modified file
             if cp "$golden_file" "$file"; then
                 echo "FIXED: Restored $file"
+                log "INTEGRITY" "$file" "FIXED" "Restored $file"
             else
                 echo "ERROR: Failed to restore $file" >&2
+                log "INTEGRITY" "$file" "ALERT" "Failed to restore $file"
                 return 1
             fi
         else
             echo "OK: $file integrity verified"
+            log "INTEGRITY" "$file" "OK" "integrity verified"
         fi
     done
 }
 
-# Detect and stop unauthorized listening processes
+# Detect and close unauthorized listening sockets
 check_ports() {
-    local line port pids pid allowed allowed_port
+    local port allowed allowed_port
 
-    # List all listening TCP ports
-    ss -Hltnp | while IFS= read -r line; do
-
-        # Extract the port number
-        port=$(echo "$line" | awk '{print $4}' | awk -F ':' '{print $NF}')
-
-        # Extract the associated process IDs
-        pids=$(echo "$line" | grep -oE 'pid=[0-9]+' | cut -d '=' -f 2)
+    # Extract listening TCP ports from IPv4 and IPv6 addresses
+    for port in $(ss -lntp | awk 'NR > 1 {print $4}' | awk -F ':' '{print $NF}'); do
 
         # Check whether the port is allowed
         allowed=false
@@ -103,15 +120,15 @@ check_ports() {
             fi
         done
 
-        # Stop unauthorized processes
+        # Attempt to close unauthorized sockets
         if [ "$allowed" = false ]; then
-            for pid in $pids; do
-                if kill "$pid"; then
-                    echo "ALERT: Killed rogue process on port $port"
-                else
-                    echo "ERROR: Failed to kill process on port $port" >&2
-                fi
-            done
+            if ss -K sport = ":$port" 2>/dev/null; then
+                echo "ALERT: Killed rogue process on port $port"
+                log "PORT" "$port" "ALERT" "Killed rogue process on port $port"
+            else
+                echo "ERROR: Failed to close socket on port $port" >&2
+                log "PORT" "$port" "ALERT" "Failed to close socket on port $port"
+            fi
         fi
     done
 }
