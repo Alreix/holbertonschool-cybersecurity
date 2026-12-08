@@ -15,7 +15,7 @@ if ! source "$config_file"; then
 fi
 
 # Validate required configuration variables
-for required_var in SERVICES FILES_TO_WATCH; do
+for required_var in SERVICES FILES_TO_WATCH ALLOWED_PORTS; do
     if ! declare -p "$required_var" >/dev/null 2>&1; then
         echo "ERROR: $required_var is not defined" >&2
         exit 1
@@ -80,8 +80,47 @@ check_integrity() {
     done
 }
 
+# Detect and stop unauthorized listening processes
+check_ports() {
+    local line port pids pid allowed allowed_port
+
+    # List all listening TCP ports
+    ss -Hltnp | while IFS= read -r line; do
+
+        # Extract the port number
+        port=$(echo "$line" | awk '{print $4}' | awk -F ':' '{print $NF}')
+
+        # Extract the associated process IDs
+        pids=$(echo "$line" | grep -oE 'pid=[0-9]+' | cut -d '=' -f 2)
+
+        # Check whether the port is allowed
+        allowed=false
+
+        for allowed_port in "${ALLOWED_PORTS[@]}"; do
+            if [ "$port" = "$allowed_port" ]; then
+                allowed=true
+                break
+            fi
+        done
+
+        # Stop unauthorized processes
+        if [ "$allowed" = false ]; then
+            for pid in $pids; do
+                if kill "$pid"; then
+                    echo "ALERT: Killed rogue process on port $port"
+                else
+                    echo "ERROR: Failed to kill process on port $port" >&2
+                fi
+            done
+        fi
+    done
+}
+
 # Run service health checks
 check_services
 
 # Run file integrity checks
 check_integrity
+
+# Run network policy checks
+check_ports
