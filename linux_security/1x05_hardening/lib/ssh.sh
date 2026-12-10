@@ -102,7 +102,7 @@ KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
         fi
         log "INFO [SSH] Reload succeeded; new key connection still needs testing"
     else
-        log "WARN [SSH] Configuration saved; service reload deferred for lab access safety"
+        log "STATE [SSH] Configuration saved; service not reloaded (lab mode)"
     fi
     log "SUCCESS [S-01/S-02] SSH configuration validated and saved"
     log "STATE [SSH] Configured port: $SSH_PORT; allowed users: ${ALLOWED_SSH_USERS[*]}"

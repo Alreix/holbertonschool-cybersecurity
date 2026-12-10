@@ -81,7 +81,7 @@ install_security_tools() {
             failed=1
             continue
         fi
-        log "STATE [H-03] Installed: $package"
+        log "STATE [H-03] Package present: $package"
     done
     return "$failed"
 }
@@ -132,9 +132,9 @@ generate_audit_report() {
 
         # Report verified hardening results, warnings and errors.
         printf '%s\n' "$current_log" |
-            grep -E '\] (STATE|SUCCESS|WARN|ERROR) ' |
+            grep -E '\] (STATE|SUCCESS|WARN|ERROR) |\] INFO \[I-0[12]\] ' |
             sed -E \
-                -e 's/^\[[^]]+\] (STATE|SUCCESS) /[INFO] /' \
+                -e 's/^\[[^]]+\] (INFO|STATE|SUCCESS) /[INFO] /' \
                 -e 's/^\[[^]]+\] WARN /[WARN] /' \
                 -e 's/^\[[^]]+\] ERROR /[ERROR] /'
 
@@ -188,5 +188,5 @@ generate_audit_report() {
         echo " COMPLIANCE STATUS: $STATUS"
         echo "==============================================="
 
-    } > audit_report.txt
+    } > "$AUDIT_REPORT"
 }

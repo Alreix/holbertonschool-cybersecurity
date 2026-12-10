@@ -36,7 +36,7 @@ configure_password_policy() {
     # Save the PAM quality rule and default password lifetime.
     if ! write_policy "I-01" "$PAM_PASSWORD_FILE" \
         '^[[:space:]]*password[[:space:]]+.*[[:space:]]pam_pwquality\.so([[:space:]]|$)' \
-        "password requisite pam_pwquality.so${retry_option} minlen=$PASS_MIN_LEN ucredit=$PASS_UPPERCASE lcredit=$PASS_LOWERCASE dcredit=$PASS_DIGIT ocredit=$PASS_SPECIAL enforcing=1 enforce_for_root"; then
+        "password requisite pam_pwquality.so${retry_option} minlen=$PASS_MIN_LEN ucredit=$PASS_UPPERCASE lcredit=$PASS_LOWERCASE dcredit=$PASS_DIGIT ocredit=$PASS_SPECIAL $PASS_ENFORCE_FOR_ROOT"; then
         return 1
     fi
     if ! write_policy "I-01" "$LOGIN_DEFS_FILE" \
@@ -70,7 +70,7 @@ configure_lockout() {
     if ! verify_config_files "I-02" "$PAM_AUTH_FILE" "$FAILLOCK_CONFIG_FILE"; then
         return 1
     fi
-    if ! dpkg -L libpam-modules 2>/dev/null | grep -E '/pam_faillock\.so$' > /dev/null; then
+    if ! dpkg -L "$PAM_MODULES_PACKAGE" 2>/dev/null | grep -E '/pam_faillock\.so$' > /dev/null; then
         log "ERROR [I-02] pam_faillock unavailable"
         return 1
     fi
@@ -126,7 +126,7 @@ list_cleanup_users() {
     local users username user_groups allowed_user
     cleanup_list=""
     if ! users=$(awk -F: -v min="$USER_UID_MIN" -v reserved="$RESERVED_UID" \
-        '$3 > min && $3 != reserved {print $1}' /etc/passwd); then
+        '$3 > min && $3 != reserved {print $1}' "$PASSWD_FILE"); then
         log "ERROR [I-03] Unable to list local accounts"
         return 1
     fi
@@ -171,7 +171,7 @@ cleanup_users() {
             failed=1
             continue
         fi
-        if ! remaining_user=$(awk -F: -v user="$username" '$1 == user {print $1}' /etc/passwd) || [[ -n "$remaining_user" ]]; then
+        if ! remaining_user=$(awk -F: -v user="$username" '$1 == user {print $1}' "$PASSWD_FILE") || [[ -n "$remaining_user" ]]; then
             log "ERROR [I-03] Local account still present: $username"
             failed=1
             continue
