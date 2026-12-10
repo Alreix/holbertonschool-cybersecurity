@@ -1,6 +1,9 @@
 #!/bin/bash
 
+# ============================================================
 # S-01 / S-02 - SSH authentication and root access
+# ============================================================
+
 harden_ssh() {
     local backup_file temp_config_file ssh_state setting username allowed_state
     if ! verify_config_files "S-01/S-02" "$SSHD_CONFIG_FILE"; then
@@ -22,6 +25,7 @@ harden_ssh() {
             return 1
         fi
     done
+    # Back up the current configuration before preparing new directives.
     if ! backup_file=$(backup_config_file "$SSHD_CONFIG_FILE"); then
         log "ERROR [S-01/S-02] SSH backup failed"
         return 1
@@ -39,6 +43,7 @@ KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
         log "ERROR [S-01/S-02] SSH preparation failed"
         return 1
     fi
+    # Check syntax and effective settings before installing the file.
     if ! sshd -t -f "$temp_config_file" || ! ssh_state=$(sshd -T -f "$temp_config_file"); then
         rm -f "$temp_config_file"
         log "ERROR [S-01/S-02] SSH configuration validation failed"
@@ -64,6 +69,8 @@ KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
         log "ERROR [SSH] Effective allowlist mismatch"
         return 1
     fi
+
+    # Install the validated file and restore the backup if validation fails.
     if ! mv -f "$temp_config_file" "$SSHD_CONFIG_FILE"; then
         rm -f "$temp_config_file"
         log "ERROR [SSH] SSH installation failed"
@@ -77,6 +84,8 @@ KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
         fi
         return 1
     fi
+
+    # Reload SSH only when the configuration explicitly enables it.
     if [[ "$RELOAD_SSH" == 1 ]]; then
         if ! service ssh reload; then
             if ! cp -p "$backup_file" "$SSHD_CONFIG_FILE" || ! service ssh reload; then

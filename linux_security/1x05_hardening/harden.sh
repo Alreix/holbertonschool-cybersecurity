@@ -1,6 +1,9 @@
 #!/bin/bash
 
-# 1. Root privileges and shell environment.
+# ============================================================
+# 1. Root privileges and shell environment
+# ============================================================
+
 if [[ "$EUID" -ne 0 ]]; then
     echo "Error: This script must be run as root." >&2
     exit 1
@@ -12,7 +15,10 @@ if ! BASE_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P); then
     exit 1
 fi
 
-# 2. Load configuration.
+# ============================================================
+# 2. Load and validate configuration
+# ============================================================
+
 if [[ ! -f "$BASE_DIR/config/harden.cfg" || ! -r "$BASE_DIR/config/harden.cfg" ]]; then
     echo "Error: Invalid configuration file." >&2
     exit 1
@@ -26,7 +32,10 @@ if [[ -z "${LOG_FILE:-}" ]]; then
     exit 1
 fi
 
-# 3. Logging.
+# ============================================================
+# 3. Logging
+# ============================================================
+
 log() {
     local timestamp
     if ! timestamp=$(date -u '+%FT%TZ'); then
@@ -39,7 +48,11 @@ log() {
     fi
 }
 
-# 4. Common configuration functions.
+# ============================================================
+# 4. Common configuration helpers
+# ============================================================
+
+# Confirm that each target is a readable, regular file.
 verify_config_files() {
     local rule_id="$1" file
     shift
@@ -52,6 +65,7 @@ verify_config_files() {
     return 0
 }
 
+# Create a permission-preserving backup beside the target file.
 backup_config_file() {
     local file="$1" backup_file
     if ! backup_file=$(mktemp "${file}.bak.XXXXXX"); then
@@ -119,7 +133,10 @@ write_policy() {
     log "INFO [$rule_id] Configuration saved: $file"
 }
 
-# 5. Initialization and preflight checks.
+# ============================================================
+# 5. Initialization and preflight checks
+# ============================================================
+
 log "Hardening framework initialized"
 if ! verify_config_files "FRAMEWORK" "$BASE_DIR/lib/network.sh" \
     "$BASE_DIR/lib/ssh.sh" "$BASE_DIR/lib/identity.sh" "$BASE_DIR/lib/system.sh"; then
@@ -139,7 +156,10 @@ for library in network ssh identity system; do
     log "SUCCESS [FRAMEWORK] $library library loaded"
 done
 
-# 6. Optional account preview.
+# ============================================================
+# 6. Optional account preview
+# ============================================================
+
 if [[ $# -gt 1 || ( $# -eq 1 && "$1" != '--list-users' ) ]]; then
     log "ERROR [FRAMEWORK] Unknown argument"
     exit 1
@@ -149,7 +169,11 @@ if [[ "${1:-}" == '--list-users' ]]; then
     exit $?
 fi
 
-# 7. Apply all independent rules, even if one fails.
+# ============================================================
+# 7. Apply every hardening rule
+# ============================================================
+
+# Continue with the remaining rules after an individual failure.
 STATUS="PASS"
 for hardening_function in update_system remove_bloatware install_security_tools \
     configure_firewall harden_kernel configure_password_policy configure_lockout \
@@ -161,7 +185,7 @@ for hardening_function in update_system remove_bloatware install_security_tools 
     fi
 done
 
-# Return the overall execution result after all rules have been attempted.
+# Report the overall result after all rules have been attempted.
 if [[ "$STATUS" == "FAIL" ]]; then
     log "ERROR [FRAMEWORK] Hardening finished with errors"
     echo "Hardening finished with errors. See $LOG_FILE"

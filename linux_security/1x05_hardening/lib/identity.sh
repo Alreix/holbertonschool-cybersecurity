@@ -1,6 +1,9 @@
 #!/bin/bash
 
-# I-01 - Password length, complexity and expiration
+# ============================================================
+# I-01 - Password length, complexity, and expiration
+# ============================================================
+
 configure_password_policy() {
     local first_module setting option retry_option=""
 
@@ -27,6 +30,7 @@ configure_password_policy() {
             retry_option=" $option"
         fi
     done
+    # Save the PAM quality rule and default password lifetime.
     if ! write_policy "I-01" "$PAM_PASSWORD_FILE" \
         '^[[:space:]]*password[[:space:]]+.*[[:space:]]pam_pwquality\.so([[:space:]]|$)' \
         "password requisite pam_pwquality.so${retry_option} minlen=$PASS_MIN_LEN ucredit=$PASS_UPPERCASE lcredit=$PASS_LOWERCASE dcredit=$PASS_DIGIT ocredit=$PASS_SPECIAL enforcing=1 enforce_for_root"; then
@@ -36,6 +40,7 @@ configure_password_policy() {
         '^[[:space:]]*PASS_MAX_DAYS([[:space:]]|=|$)' "PASS_MAX_DAYS $PASS_MAX_DAYS"; then
         return 1
     fi
+    # Verify both settings after writing them.
     if ! setting=$(grep -E '^[[:space:]]*password[[:space:]]+requisite[[:space:]]+pam_pwquality\.so([[:space:]]|$)' "$PAM_PASSWORD_FILE"); then
         log "ERROR [I-01] Saved PAM policy not found"
         return 1
@@ -50,7 +55,10 @@ configure_password_policy() {
     return 0
 }
 
+# ============================================================
 # I-02 - Lock accounts after failed password authentication
+# ============================================================
+
 configure_lockout() {
     local auth_stack original_stack hardened_stack unix_option cap_line=""
     if ! verify_config_files "I-02" "$PAM_AUTH_FILE" "$FAILLOCK_CONFIG_FILE"; then
@@ -72,6 +80,7 @@ configure_lockout() {
     if printf '%s\n' "$auth_stack" | grep -Fx 'auth optional pam_cap.so' > /dev/null; then
         cap_line=$'\nauth optional pam_cap.so'
     fi
+    # Accept only the expected original or previously hardened PAM stack.
     original_stack="auth [success=1 default=ignore] pam_unix.so$unix_option
 auth requisite pam_deny.so
 auth required pam_permit.so$cap_line"
@@ -85,6 +94,7 @@ auth required pam_permit.so$cap_line"
         log "ERROR [I-02] Custom PAM stack; manual review required"
         return 1
     fi
+    # Save the failure threshold and authentication stack.
     if ! write_policy "I-02" "$FAILLOCK_CONFIG_FILE" '^[[:space:]]*deny[[:space:]]*=' "deny = $FAIL_LOCK_ATTEMPTS"; then
         return 1
     fi
@@ -99,7 +109,11 @@ auth required pam_permit.so$cap_line"
     log "INFO [I-02] Failed-login policy saved; real PAM test required"
 }
 
-# I-03 - List accounts before deleting any of them
+# ============================================================
+# I-03 - Preview and remove unauthorized local accounts
+# ============================================================
+
+# Build the removal list while protecting administrative access.
 list_cleanup_users() {
     local users username user_groups allowed_user
     cleanup_list=""
@@ -134,6 +148,7 @@ list_cleanup_users() {
     fi
 }
 
+# Remove each listed account and verify that it is gone.
 cleanup_users() {
     local username remaining_user
     local failed=0
@@ -159,7 +174,10 @@ cleanup_users() {
     return "$failed"
 }
 
+# ============================================================
 # I-04 - Lock the root password
+# ============================================================
+
 lock_root_password() {
     local root_status
     if ! root_status=$(LC_ALL=C passwd -S root | awk '{print $2}'); then
