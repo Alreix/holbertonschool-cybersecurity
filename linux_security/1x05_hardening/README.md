@@ -103,7 +103,7 @@ Package operations run first so that the password-quality dependency is availabl
 | N-02 | Allow the configured SSH TCP port and optionally HTTP/HTTPS, controlled by the configuration file. |
 | N-03 | Save `net.ipv4.ip_forward=0` and `net.ipv4.icmp_echo_ignore_all=1` in `/etc/sysctl.conf`. |
 
-The generated firewall policy, using the default configuration, is:
+`configure_firewall()` builds the policy as a Bash array, with one file directive per element. The incoming policy denies connections by default, while the outgoing policy allows them. Using the default configuration, the saved policy is:
 
 ```ini
 DEFAULT_INPUT=deny
@@ -124,7 +124,7 @@ SSH (Secure Shell) provides encrypted remote access. The framework restricts aut
 | S-01 | Set `PasswordAuthentication no` and `PubkeyAuthentication yes`. |
 | S-02 | Set `PermitRootLogin no`. |
 
-The module also configures the SSH port, the allowed-user list and keyboard-interactive authentication. It backs up `/etc/ssh/sshd_config`, checks the prepared configuration with `sshd -t` and `sshd -T`, and installs it after validation. The installed file is checked again. Reloading SSH is optional and disabled by default for the lab.
+The module also configures the SSH port, the allowed-user list and `KbdInteractiveAuthentication no`. It backs up `/etc/ssh/sshd_config`, checks the prepared configuration with `sshd -t` and `sshd -T`, and installs it after validation. The installed file is checked again. With `RELOAD_SSH=0`, the service is not reloaded by default, so its running state may still use the previous configuration.
 
 ### Identity — `lib/identity.sh`
 
@@ -138,6 +138,8 @@ PAM (Pluggable Authentication Modules) provides configurable authentication and 
 | I-04 | Lock the root password with `passwd -l root` when necessary and check for status `L` using `passwd -S root`. |
 
 The module checks that `pam_pwquality` runs before `pam_unix`, and that the authentication stack matches the supported Ubuntu layout before changing it. The failed-login configuration checks existing lockouts (`preauth`), records failed attempts (`authfail`) and clears the failure counter after a permitted successful authentication (`authsucc`).
+
+The password rule sets `minlen=12` and requires uppercase, lowercase, digit and special characters. It retains `enforce_for_root`. `pam_pwquality` rejects weak passwords by default (`enforcing=1`); this option is not written explicitly in the PAM rule, and a global `pwquality.conf` setting can change the effective behavior. The saved PAM configuration describes the intended policy; live authentication behavior also depends on the active system state. `PASS_MAX_DAYS` applies to newly created accounts and does not change existing accounts retroactively.
 
 Account cleanup excludes the reserved `nobody` UID (65534) and refuses the cleanup if an eligible target is needed for SSH or sudo access. The account list is logged before any deletion. `userdel` is called without `-r` or `-f`.
 
@@ -191,17 +193,27 @@ The Holberton lab may authorize only `/home/student/hardening/harden.sh` through
 
 ## Configuration
 
-Review `config/harden.cfg` before running the framework. The main policy values are:
+Review `config/harden.cfg` before running the framework. Its configuration values are:
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `SSH_PORT` | `22` | SSH port used in the firewall policy and SSH configuration. |
+| `FIREWALL_RULES_FILE` | `/etc/hardening/firewall.rules` | Persistent firewall policy path. |
+| `SYSCTL_FILE` | `/etc/sysctl.conf` | Persistent IPv4 settings path. |
+| `SSHD_CONFIG_FILE` | `/etc/ssh/sshd_config` | SSH server configuration path. |
 | `ALLOWED_SSH_USERS` | `('student')` | Accounts authorized to connect through SSH. |
 | `ALLOW_HTTP`, `ALLOW_HTTPS` | `1`, `1` | Enable the corresponding TCP ports (`1` = enabled). |
 | `HTTP_PORT`, `HTTPS_PORT` | `80`, `443` | HTTP and HTTPS TCP ports. |
 | `DEFAULT_INPUT`, `DEFAULT_OUTPUT` | `deny`, `allow` | Default firewall policies. |
+| `SSH_PASSWORD_AUTH`, `SSH_PUBKEY_AUTH` | `no`, `yes` | SSH password and public-key authentication. |
+| `SSH_PERMIT_ROOT_LOGIN`, `SSH_INTERACTIVE_AUTH` | `no`, `no` | SSH root and keyboard-interactive authentication. |
 | `IP_FORWARD`, `ICMP_ECHO_IGNORE_ALL` | `0`, `1` | Persistent IPv4 kernel values. |
 | `PASS_MIN_LEN` | `12` | Minimum password length. |
+| `PAM_PASSWORD_FILE`, `PAM_AUTH_FILE` | `/etc/pam.d/common-password`, `/etc/pam.d/common-auth` | PAM policy files. |
+| `LOGIN_DEFS_FILE`, `FAILLOCK_CONFIG_FILE` | `/etc/login.defs`, `/etc/security/faillock.conf` | Password age and failed-login settings. |
+| `PASSWD_FILE` | `/etc/passwd` | Local account database used during account cleanup. |
+| `PAM_MODULES_PACKAGE` | `libpam-modules` | Package containing the required PAM modules. |
+| `PASS_ENFORCE_FOR_ROOT` | `enforce_for_root` | Enforces password quality when root changes a password. |
 | `PASS_UPPERCASE`, `PASS_LOWERCASE`, `PASS_DIGIT`, `PASS_SPECIAL` | `-1` each | Require at least one character from each category. |
 | `PASS_MAX_DAYS` | `90` | Default maximum password age for new accounts. |
 | `FAIL_LOCK_ATTEMPTS` | `5` | Failed-authentication threshold. |
@@ -212,6 +224,7 @@ Review `config/harden.cfg` before running the framework. The main policy values 
 | `PASSWORD_QUALITY_PACKAGE` | `libpam-pwquality` | PAM password-quality dependency. |
 | `RELOAD_SSH` | `0` | Keep the SSH reload disabled in the lab. |
 | `LOG_FILE` | `/var/log/hardening.log` | Persistent execution log. |
+| `AUDIT_REPORT` | `audit_report.txt` | Audit report path relative to the current working directory. |
 
 The configuration also defines the target system file paths and SSH authentication directives. Library paths are resolved relative to the location of `harden.sh`, whereas the audit report is written in the current working directory. Configuration and library files must be trusted because they are sourced and executed with root privileges.
 
@@ -265,22 +278,23 @@ At the end of the full hardening procedure, `generate_audit_report()` in `lib/sy
 | Level | Meaning |
 | --- | --- |
 | `[INFO]` | A completed operation or observed state. |
-| `[WARN]` | A non-blocking warning, such as a deferred SSH reload. |
+| `[WARN]` | A non-blocking warning recorded during execution. |
 | `[ERROR]` | A failed operation or a verification problem. |
 
 The report distinguishes newly installed or removed packages from those already in the required state. Its final `COMPLIANCE STATUS` is `PASS` or `FAIL` according to the framework's results and report checks. It is regenerated on each full execution rather than appended to the previous report.
 
-Example of the report format:
+Illustrative excerpt of the report format, not a captured execution:
 
 ```text
 ===============================================
  HARDENING AUDIT REPORT - YYYY-MM-DD HH:MM:SS
 ===============================================
 
+[INFO] [H-03] Package present: auditd
 [INFO] [N-03] Persistent: net.ipv4.ip_forward=0
 [INFO] [N-03] Persistent: net.ipv4.icmp_echo_ignore_all=1
 [INFO] [SSH] Configured port: 22; allowed users: student
-[WARN] [SSH] Configuration saved; service reload deferred for lab access safety
+[INFO] [SSH] Configuration saved; service not reloaded (lab mode)
 [INFO] [I-04] Root password status: L (locked)
 
 [INFO] Firewall policy: /etc/hardening/firewall.rules
@@ -324,6 +338,7 @@ The lab account has restricted sudo permissions. Do not circumvent them.
 - [Ubuntu 22.04 — sshd_config(5)](https://manpages.ubuntu.com/manpages/jammy/man5/sshd_config.5.html)
 - [Ubuntu 22.04 — sshd(8)](https://manpages.ubuntu.com/manpages/jammy/man8/sshd.8.html)
 - [Ubuntu 22.04 — pam_pwquality(8)](https://manpages.ubuntu.com/manpages/jammy/en/man8/pam_pwquality.8.html)
+- [Ubuntu 22.04 — pwquality.conf(5)](https://manpages.ubuntu.com/manpages/jammy/man5/pwquality.conf.5.html)
 - [Ubuntu 22.04 — pam_faillock(8)](https://manpages.ubuntu.com/manpages/jammy/man8/pam_faillock.8.html)
 - [Ubuntu 22.04 — login.defs(5)](https://manpages.ubuntu.com/manpages/jammy/man5/login.defs.5.html)
 - [Ubuntu 22.04 — sysctl(8)](https://manpages.ubuntu.com/manpages/jammy/man8/sysctl.8.html)

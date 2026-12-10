@@ -5,16 +5,11 @@
 # ============================================================
 
 # Harden global SSH authentication, user access, and root login settings.
-# Reject conditional rules and invalid allowlists, validate the prepared
-# configuration, then install it with backup and reload recovery paths.
+# Reject invalid allowlists, validate the prepared configuration,
+# then install it with backup and reload recovery paths.
 harden_ssh() {
     local backup_file temp_config_file ssh_state setting username allowed_state
     if ! verify_config_files "S-01/S-02" "$SSHD_CONFIG_FILE"; then
-        return 1
-    fi
-    # Do not rewrite conditional authentication rules automatically.
-    if grep -Eiq '^[[:space:]]*Match([[:space:]]|=|$)' "$SSHD_CONFIG_FILE"; then
-        log "ERROR [SSH] Conditional SSH rules require manual review"
         return 1
     fi
     # Do not install an empty allowlist or one containing unknown users.

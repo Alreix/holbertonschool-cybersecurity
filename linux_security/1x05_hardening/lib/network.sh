@@ -8,7 +8,8 @@
 # Create its destination directory, save the policy, and compare the saved
 # content with the intended rules before reporting success.
 configure_firewall() {
-    local firewall_dir policy
+    local firewall_dir
+    local -a policy
 
     # N-01 - Create the firewall configuration directory.
     firewall_dir=$(dirname "$FIREWALL_RULES_FILE")
@@ -18,34 +19,31 @@ configure_firewall() {
         return 1
     fi
 
-    # N-01 - Define the default incoming and outgoing policies.
-    policy="DEFAULT_INPUT=$DEFAULT_INPUT
-DEFAULT_OUTPUT=$DEFAULT_OUTPUT"
-
-    # N-02 - Allow the configured SSH port.
-    policy="$policy
-ALLOW_TCP=$SSH_PORT"
+    # N-01 / N-02 - Define default policies and SSH access.
+    policy=(
+        "DEFAULT_INPUT=$DEFAULT_INPUT"
+        "DEFAULT_OUTPUT=$DEFAULT_OUTPUT"
+        "ALLOW_TCP=$SSH_PORT"
+    )
 
     # N-02 - Allow HTTP when enabled.
     if [[ "$ALLOW_HTTP" == 1 ]]; then
-        policy="$policy
-ALLOW_TCP=$HTTP_PORT"
+        policy+=("ALLOW_TCP=$HTTP_PORT")
     fi
 
     # N-02 - Allow HTTPS when enabled.
     if [[ "$ALLOW_HTTPS" == 1 ]]; then
-        policy="$policy
-ALLOW_TCP=$HTTPS_PORT"
+        policy+=("ALLOW_TCP=$HTTPS_PORT")
     fi
 
-    # N-01 / N-02 - Write the persistent firewall policy.
-    if ! printf '%s\n' "$policy" > "$FIREWALL_RULES_FILE"; then
+    # Write the persistent firewall policy.
+    if ! printf '%s\n' "${policy[@]}" > "$FIREWALL_RULES_FILE"; then
         log "ERROR [N-01/N-02] Firewall policy creation failed"
         return 1
     fi
 
     # Verify the saved firewall policy.
-    if [[ "$(cat "$FIREWALL_RULES_FILE")" != "$policy" ]]; then
+    if [[ "$(cat "$FIREWALL_RULES_FILE")" != "$(printf '%s\n' "${policy[@]}")" ]]; then
         log "ERROR [N-01/N-02] Firewall policy verification failed"
         return 1
     fi
