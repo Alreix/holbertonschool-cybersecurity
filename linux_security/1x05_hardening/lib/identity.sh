@@ -2,7 +2,8 @@
 
 # I-01 - Password length, complexity and expiration
 configure_password_policy() {
-    local first_module users username actual_age setting
+    local first_module users username actual_age setting option retry_option=""
+    local failed=0
     if ! verify_config_files "I-01" "$PAM_PASSWORD_FILE" "$LOGIN_DEFS_FILE"; then
         return 1
     fi
@@ -20,9 +21,15 @@ configure_password_policy() {
         log "ERROR [I-01] Password stack requires manual review"
         return 1
     fi
+    # Preserve the existing retry option rather than imposing a new policy.
+    for option in $first_module; do
+        if [[ "$option" == retry=* ]]; then
+            retry_option=" $option"
+        fi
+    done
     if ! write_policy "I-01" "$PAM_PASSWORD_FILE" \
         '^[[:space:]]*password[[:space:]]+.*[[:space:]]pam_pwquality\.so([[:space:]]|$)' \
-        "password requisite pam_pwquality.so retry=$PASS_RETRY minlen=$PASS_MIN_LEN ucredit=$PASS_UPPERCASE lcredit=$PASS_LOWERCASE dcredit=$PASS_DIGIT ocredit=$PASS_SPECIAL enforcing=1 enforce_for_root"; then
+        "password requisite pam_pwquality.so${retry_option} minlen=$PASS_MIN_LEN ucredit=$PASS_UPPERCASE lcredit=$PASS_LOWERCASE dcredit=$PASS_DIGIT ocredit=$PASS_SPECIAL enforcing=1 enforce_for_root"; then
         return 1
     fi
     if ! write_policy "I-01" "$LOGIN_DEFS_FILE" \
@@ -48,15 +55,18 @@ configure_password_policy() {
     for username in $users; do
         if ! chage -M "$PASS_MAX_DAYS" "$username"; then
             log "ERROR [I-01] Password age update failed: $username"
-            return 1
+            failed=1
+            continue
         fi
         if ! actual_age=$(awk -F: -v user="$username" '$1 == user {print $5}' /etc/shadow) || [[ "$actual_age" != "$PASS_MAX_DAYS" ]]; then
             log "ERROR [I-01] Password age verification failed: $username"
-            return 1
+            failed=1
+            continue
         fi
         log "STATE [I-01] $username maximum password age: $actual_age days"
     done
     log "INFO [I-01] Password policy saved; test weak password rejection on a test account"
+    return "$failed"
 }
 
 # I-02 - Lock accounts after failed password authentication
@@ -144,26 +154,28 @@ list_cleanup_users() {
 }
 
 cleanup_users() {
-    local reviewed_list="$cleanup_list" username remaining_user
+    local username remaining_user
+    local failed=0
     if ! list_cleanup_users; then
-        return 1
-    fi
-    if [[ "$cleanup_list" != "$reviewed_list" ]]; then
-        log "ERROR [I-03] Account list changed; review again"
         return 1
     fi
     for username in $cleanup_list; do
         if ! userdel "$username"; then
             log "ERROR [I-03] Account removal failed: $username"
-            return 1
+            failed=1
+            continue
         fi
         if ! remaining_user=$(awk -F: -v user="$username" '$1 == user {print $1}' /etc/passwd) || [[ -n "$remaining_user" ]]; then
             log "ERROR [I-03] Local account still present: $username"
-            return 1
+            failed=1
+            continue
         fi
         log "STATE [I-03] Local account removed: $username"
     done
-    log "SUCCESS [I-03] Reviewed local account cleanup completed"
+    if [[ "$failed" == 0 ]]; then
+        log "SUCCESS [I-03] Local account cleanup completed"
+    fi
+    return "$failed"
 }
 
 # I-04 - Lock the root password

@@ -5,17 +5,23 @@ if [[ "$EUID" -ne 0 ]]; then
     echo "Error: This script must be run as root." >&2
     exit 1
 fi
-set -euo pipefail
+set -uo pipefail
 umask 077
 export PATH='/usr/sbin:/usr/bin:/sbin:/bin'
-BASE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+if ! BASE_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P); then
+    echo "Error: Cannot determine project directory." >&2
+    exit 1
+fi
 
 # 2. Load configuration.
 if [[ ! -f "$BASE_DIR/config/harden.cfg" || ! -r "$BASE_DIR/config/harden.cfg" ]]; then
     echo "Error: Invalid configuration file." >&2
     exit 1
 fi
-source "$BASE_DIR/config/harden.cfg"
+if ! source "$BASE_DIR/config/harden.cfg"; then
+    echo "Error: Cannot load configuration." >&2
+    exit 1
+fi
 if [[ -z "${LOG_FILE:-}" ]]; then
     echo "Error: LOG_FILE is missing or empty." >&2
     exit 1
@@ -44,6 +50,7 @@ verify_config_files() {
             return 1
         fi
     done
+    return 0
 }
 
 backup_config_file() {
@@ -133,26 +140,34 @@ for library in network ssh identity system; do
     log "SUCCESS [FRAMEWORK] $library library loaded"
 done
 
-# 6. Review account deletion before running any hardening.
+# 6. Optional account preview.
 if [[ $# -gt 1 || ( $# -eq 1 && "$1" != '--list-users' ) ]]; then
     log "ERROR [FRAMEWORK] Unknown argument"
     exit 1
 fi
-if ! list_cleanup_users; then
-    exit 1
-fi
 if [[ "${1:-}" == '--list-users' ]]; then
-    exit 0
+    list_cleanup_users
+    exit $?
 fi
 
-# 7. Apply the rules. Update packages before editing PAM and SSH.
+# 7. Apply all independent rules, even if one fails.
+STATUS="PASS"
 for hardening_function in update_system remove_bloatware install_security_tools \
     configure_firewall harden_kernel configure_password_policy configure_lockout \
     harden_ssh cleanup_users lock_root_password; do
     log "INFO [FRAMEWORK] Running $hardening_function"
     if ! "$hardening_function"; then
         log "ERROR [FRAMEWORK] Failed: $hardening_function"
-        exit 1
+        STATUS="FAIL"
     fi
 done
-log "SUCCESS [FRAMEWORK] Configured rules completed; review state and pending live tests"
+
+# Return the overall execution result after all rules have been attempted.
+if [[ "$STATUS" == "FAIL" ]]; then
+    log "ERROR [FRAMEWORK] Hardening finished with errors"
+    echo "Hardening finished with errors. See $LOG_FILE"
+    exit 1
+fi
+log "SUCCESS [FRAMEWORK] Hardening finished; review runtime warnings and live tests"
+echo "Hardening finished. See $LOG_FILE"
+exit 0
