@@ -4,7 +4,7 @@
 # I-01 - Password length, complexity, and expiration
 # ============================================================
 
-# Enforce password quality in PAM and set the default maximum password age.
+# Set password quality options in PAM and the default maximum password age.
 # Validate the existing PAM stack first, preserve its retry option, then
 # verify the saved quality rule and expiration setting.
 configure_password_policy() {
@@ -157,7 +157,7 @@ list_cleanup_users() {
 }
 
 # Remove the accounts selected by list_cleanup_users.
-# Verify each deletion in /etc/passwd and continue after individual failures,
+# Verify each deletion in the configured account file and continue after failures,
 # returning a failure status if any account remains.
 cleanup_users() {
     local username remaining_user

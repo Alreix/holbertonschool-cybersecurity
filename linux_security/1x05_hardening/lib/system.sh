@@ -90,7 +90,7 @@ install_security_tools() {
 # Audit - Generate the hardening report
 # ============================================================
 
-# Summarize the current hardening run in audit_report.txt.
+# Summarize the current hardening run in the configured audit report.
 # Include logged results, the saved firewall policy, removed users, and
 # package changes; mark unverifiable or noncompliant results as failures.
 generate_audit_report() {
@@ -130,7 +130,7 @@ generate_audit_report() {
         echo "==============================================="
         echo
 
-        # Report verified hardening results, warnings and errors.
+        # Report logged hardening results, warnings and errors.
         printf '%s\n' "$current_log" |
             grep -E '\] (STATE|SUCCESS|WARN|ERROR) |\] INFO \[I-0[12]\] ' |
             sed -E \
