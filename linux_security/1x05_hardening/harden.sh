@@ -6,7 +6,6 @@ if [[ "$EUID" -ne 0 ]]; then
     exit 1
 fi
 set -uo pipefail
-umask 077
 export PATH='/usr/sbin:/usr/bin:/sbin:/bin'
 if ! BASE_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P); then
     echo "Error: Cannot determine project directory." >&2
