@@ -2,55 +2,42 @@
 
 # N-01 / N-02 - Firewall policy
 configure_firewall() {
-    local firewall_dir temp_config_file backup_file="" policy line
-    if ! firewall_dir=$(dirname "$FIREWALL_RULES_FILE") || ! mkdir -p "$firewall_dir"; then
+    local firewall_dir policy
+
+    firewall_dir=$(dirname "$FIREWALL_RULES_FILE")
+
+    if ! mkdir -p "$firewall_dir" ||
+       ! chmod 755 "$firewall_dir"; then
         log "ERROR [N-01] Unable to create firewall directory"
         return 1
     fi
-    if [[ -e "$FIREWALL_RULES_FILE" || -L "$FIREWALL_RULES_FILE" ]]; then
-        if ! verify_config_files "N-01/N-02" "$FIREWALL_RULES_FILE" ||
-           ! backup_file=$(backup_config_file "$FIREWALL_RULES_FILE"); then
-            log "ERROR [N-01/N-02] Firewall backup failed"
-            return 1
-        fi
-        log "INFO [N-01/N-02] Backup saved: $backup_file"
-    fi
-    # Build the whole policy once; never append to an existing policy.
+
     policy="DEFAULT_INPUT=$DEFAULT_INPUT
 DEFAULT_OUTPUT=$DEFAULT_OUTPUT
 ALLOW_TCP=$SSH_PORT"
-    if [[ "$ALLOW_HTTP" == 1 && "$SSH_PORT" != "$HTTP_PORT" ]]; then
+
+    if [[ "$ALLOW_HTTP" == 1 ]]; then
         policy="$policy
 ALLOW_TCP=$HTTP_PORT"
     fi
-    if [[ "$ALLOW_HTTPS" == 1 && "$SSH_PORT" != "$HTTPS_PORT" && ( "$ALLOW_HTTP" != 1 || "$HTTP_PORT" != "$HTTPS_PORT" ) ]]; then
+
+    if [[ "$ALLOW_HTTPS" == 1 ]]; then
         policy="$policy
 ALLOW_TCP=$HTTPS_PORT"
     fi
-    if ! temp_config_file=$(mktemp "${FIREWALL_RULES_FILE}.XXXXXX"); then
-        log "ERROR [N-01/N-02] Temporary file creation failed"
-        return 1
-    fi
-    if [[ -n "$backup_file" ]] && ! cp -p "$backup_file" "$temp_config_file"; then
-        rm -f "$temp_config_file"
-        log "ERROR [N-01/N-02] Temporary file preparation failed"
-        return 1
-    fi
 
-    if ! printf '%s\n' "$policy" > "$temp_config_file" || ! chmod 644 "$temp_config_file" || ! mv -f "$temp_config_file" "$FIREWALL_RULES_FILE"; then
-    rm -f "$temp_config_file"
-    log "ERROR [N-01/N-02] Firewall policy installation failed"
-    return 1
+    if ! printf '%s\n' "$policy" > "$FIREWALL_RULES_FILE" ||
+       ! chmod 644 "$FIREWALL_RULES_FILE"; then
+        log "ERROR [N-01/N-02] Firewall policy creation failed"
+        return 1
     fi
 
     if [[ "$(cat "$FIREWALL_RULES_FILE")" != "$policy" ]]; then
         log "ERROR [N-01/N-02] Firewall policy verification failed"
         return 1
     fi
-    while IFS= read -r line; do
-        log "STATE [N-01/N-02] $line"
-    done < "$FIREWALL_RULES_FILE"
-    log "SUCCESS [N-01/N-02] Firewall policy saved (not activated)"
+
+    log "SUCCESS [N-01/N-02] Firewall policy saved"
 }
 
 # N-03 - Persistent kernel settings
@@ -64,12 +51,12 @@ net.ipv4.icmp_echo_ignore_all=$ICMP_ECHO_IGNORE_ALL"; then
         return 1
     fi
 
-    # Verify persistent kernel settings.
     for setting in "net.ipv4.ip_forward=$IP_FORWARD" "net.ipv4.icmp_echo_ignore_all=$ICMP_ECHO_IGNORE_ALL"; do
         if ! grep -Fxq "$setting" "$SYSCTL_FILE"; then
             log "ERROR [N-03] Persistent setting missing: $setting"
             return 1
         fi
+
         log "STATE [N-03] Persistent: $setting"
     done
 
