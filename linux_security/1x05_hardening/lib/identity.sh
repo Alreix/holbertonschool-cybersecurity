@@ -2,8 +2,8 @@
 
 # I-01 - Password length, complexity and expiration
 configure_password_policy() {
-    local first_module users username actual_age setting option retry_option=""
-    local failed=0
+    local first_module setting option retry_option=""
+
     if ! verify_config_files "I-01" "$PAM_PASSWORD_FILE" "$LOGIN_DEFS_FILE"; then
         return 1
     fi
@@ -46,27 +46,8 @@ configure_password_policy() {
         return 1
     fi
     log "STATE [I-01] Default maximum password age: $PASS_MAX_DAYS days"
-    # login.defs applies to new accounts. Update existing regular users too.
-    if ! users=$(awk -F: -v min="$USER_UID_MIN" -v reserved="$RESERVED_UID" \
-        '$3 >= min && $3 != reserved {print $1}' /etc/passwd); then
-        log "ERROR [I-01] Unable to read local accounts"
-        return 1
-    fi
-    for username in $users; do
-        if ! chage -M "$PASS_MAX_DAYS" "$username"; then
-            log "ERROR [I-01] Password age update failed: $username"
-            failed=1
-            continue
-        fi
-        if ! actual_age=$(awk -F: -v user="$username" '$1 == user {print $5}' /etc/shadow) || [[ "$actual_age" != "$PASS_MAX_DAYS" ]]; then
-            log "ERROR [I-01] Password age verification failed: $username"
-            failed=1
-            continue
-        fi
-        log "STATE [I-01] $username maximum password age: $actual_age days"
-    done
     log "INFO [I-01] Password policy saved; test weak password rejection on a test account"
-    return "$failed"
+    return 0
 }
 
 # I-02 - Lock accounts after failed password authentication

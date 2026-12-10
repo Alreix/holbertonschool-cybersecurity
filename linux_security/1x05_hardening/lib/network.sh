@@ -36,11 +36,13 @@ ALLOW_TCP=$HTTPS_PORT"
         log "ERROR [N-01/N-02] Temporary file preparation failed"
         return 1
     fi
-    if ! printf '%s\n' "$policy" > "$temp_config_file" || ! mv -f "$temp_config_file" "$FIREWALL_RULES_FILE"; then
-        rm -f "$temp_config_file"
-        log "ERROR [N-01/N-02] Firewall policy installation failed"
-        return 1
+
+    if ! printf '%s\n' "$policy" > "$temp_config_file" || ! chmod 644 "$temp_config_file" || ! mv -f "$temp_config_file" "$FIREWALL_RULES_FILE"; then
+    rm -f "$temp_config_file"
+    log "ERROR [N-01/N-02] Firewall policy installation failed"
+    return 1
     fi
+
     if [[ "$(cat "$FIREWALL_RULES_FILE")" != "$policy" ]]; then
         log "ERROR [N-01/N-02] Firewall policy verification failed"
         return 1
@@ -51,36 +53,26 @@ ALLOW_TCP=$HTTPS_PORT"
     log "SUCCESS [N-01/N-02] Firewall policy saved (not activated)"
 }
 
-# N-03 - Persistent and running kernel settings
+# N-03 - Persistent kernel settings
 harden_kernel() {
-    local setting actual
+    local setting
+
     if ! write_policy "N-03" "$SYSCTL_FILE" \
         '^[[:space:]]*-?[[:space:]]*net[./]ipv4[./](ip_forward|icmp_echo_ignore_all)[[:space:]]*=' \
         "net.ipv4.ip_forward=$IP_FORWARD
 net.ipv4.icmp_echo_ignore_all=$ICMP_ECHO_IGNORE_ALL"; then
         return 1
     fi
-    # Verify persistent settings, then attempt runtime activation.
+
+    # Verify persistent kernel settings.
     for setting in "net.ipv4.ip_forward=$IP_FORWARD" "net.ipv4.icmp_echo_ignore_all=$ICMP_ECHO_IGNORE_ALL"; do
         if ! grep -Fxq "$setting" "$SYSCTL_FILE"; then
             log "ERROR [N-03] Persistent setting missing: $setting"
             return 1
         fi
         log "STATE [N-03] Persistent: $setting"
-
-        # Some lab containers expose a read-only kernel filesystem.
-        if ! sysctl -w "$setting"; then
-            log "WARN [N-03] Runtime activation unavailable: $setting"
-        fi
-        if actual=$(sysctl -n "${setting%%=*}"); then
-            log "STATE [N-03] Runtime: ${setting%%=*}=$actual"
-            if [[ "$actual" != "${setting#*=}" ]]; then
-                log "WARN [N-03] Runtime value differs from persistent policy: $setting"
-            fi
-        else
-            log "WARN [N-03] Unable to read runtime value: $setting"
-        fi
     done
+
     log "SUCCESS [N-03] Persistent kernel policy verified"
     return 0
 }
