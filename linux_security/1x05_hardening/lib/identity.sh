@@ -4,6 +4,9 @@
 # I-01 - Password length, complexity, and expiration
 # ============================================================
 
+# Enforce password quality in PAM and set the default maximum password age.
+# Validate the existing PAM stack first, preserve its retry option, then
+# verify the saved quality rule and expiration setting.
 configure_password_policy() {
     local first_module setting option retry_option=""
 
@@ -59,6 +62,9 @@ configure_password_policy() {
 # I-02 - Lock accounts after failed password authentication
 # ============================================================
 
+# Add pam_faillock to a recognized local authentication stack.
+# Preserve supported local options, reject unfamiliar stacks, and save the
+# failure threshold before replacing authentication rules.
 configure_lockout() {
     local auth_stack original_stack hardened_stack unix_option cap_line=""
     if ! verify_config_files "I-02" "$PAM_AUTH_FILE" "$FAILLOCK_CONFIG_FILE"; then
@@ -113,7 +119,9 @@ auth required pam_permit.so$cap_line"
 # I-03 - Preview and remove unauthorized local accounts
 # ============================================================
 
-# Build the removal list while protecting administrative access.
+# Preview regular local accounts eligible for removal.
+# Exclude administrators and stop if a candidate provides SSH or sudo access.
+# Save the result in cleanup_list for the removal function to use.
 list_cleanup_users() {
     local users username user_groups allowed_user
     cleanup_list=""
@@ -148,7 +156,9 @@ list_cleanup_users() {
     fi
 }
 
-# Remove each listed account and verify that it is gone.
+# Remove the accounts selected by list_cleanup_users.
+# Verify each deletion in /etc/passwd and continue after individual failures,
+# returning a failure status if any account remains.
 cleanup_users() {
     local username remaining_user
     local failed=0
@@ -178,6 +188,8 @@ cleanup_users() {
 # I-04 - Lock the root password
 # ============================================================
 
+# Lock root password authentication if it is still enabled.
+# Read the account status again to confirm that the password is locked.
 lock_root_password() {
     local root_status
     if ! root_status=$(LC_ALL=C passwd -S root | awk '{print $2}'); then

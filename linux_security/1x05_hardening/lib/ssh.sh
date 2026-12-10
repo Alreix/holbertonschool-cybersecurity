@@ -4,6 +4,9 @@
 # S-01 / S-02 - SSH authentication and root access
 # ============================================================
 
+# Harden global SSH authentication, user access, and root login settings.
+# Reject conditional rules and invalid allowlists, validate the prepared
+# configuration, then install it with backup and reload recovery paths.
 harden_ssh() {
     local backup_file temp_config_file ssh_state setting username allowed_state
     if ! verify_config_files "S-01/S-02" "$SSHD_CONFIG_FILE"; then
@@ -49,6 +52,7 @@ KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
         log "ERROR [S-01/S-02] SSH configuration validation failed"
         return 1
     fi
+    # Compare effective authentication settings with the requested policy.
     for setting in "passwordauthentication $SSH_PASSWORD_AUTH" "pubkeyauthentication $SSH_PUBKEY_AUTH" \
         "permitrootlogin $SSH_PERMIT_ROOT_LOGIN" "kbdinteractiveauthentication $SSH_INTERACTIVE_AUTH"; do
         if ! printf '%s\n' "$ssh_state" | grep -Fx "$setting" > /dev/null; then
@@ -58,6 +62,7 @@ KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
         fi
         log "STATE [SSH] $setting (prepared configuration)"
     done
+    # Check the effective port and complete allowlist separately.
     if [[ "$(printf '%s\n' "$ssh_state" | grep '^port ')" != "port $SSH_PORT" ]]; then
         rm -f "$temp_config_file"
         log "ERROR [SSH] Effective port mismatch"

@@ -36,6 +36,8 @@ fi
 # 3. Logging
 # ============================================================
 
+# Write a UTC timestamp and a message to the configured log file.
+# Stop execution if logging fails, because later results would be incomplete.
 log() {
     local timestamp
     if ! timestamp=$(date -u '+%FT%TZ'); then
@@ -52,7 +54,9 @@ log() {
 # 4. Common configuration helpers
 # ============================================================
 
-# Confirm that each target is a readable, regular file.
+# Check that every requested configuration file is readable and regular.
+# Reject symbolic links so policy changes cannot follow an unexpected target.
+# The first argument identifies the rule in any error message.
 verify_config_files() {
     local rule_id="$1" file
     shift
@@ -65,7 +69,9 @@ verify_config_files() {
     return 0
 }
 
-# Create a permission-preserving backup beside the target file.
+# Create a unique backup beside the original configuration file.
+# Preserve its permissions and print the backup path for the caller.
+# Remove an incomplete backup if copying fails.
 backup_config_file() {
     local file="$1" backup_file
     if ! backup_file=$(mktemp "${file}.bak.XXXXXX"); then
@@ -78,8 +84,9 @@ backup_config_file() {
     printf '%s\n' "$backup_file"
 }
 
-# Write new settings first, then preserve all unrelated lines.
-# Return the temporary file path, without installing it.
+# Prepare a replacement file from a backup without installing it.
+# Put the new policy first, then append lines that do not match the rule pattern.
+# Preserve file metadata and print the temporary path for the caller.
 prepare_policy_file() {
     local file="$1" backup_file="$2" pattern="$3" policy="$4"
     local temp_config_file
@@ -96,7 +103,9 @@ prepare_policy_file() {
     printf '%s\n' "$temp_config_file"
 }
 
-# Back up, prepare and install a single persistent configuration.
+# Replace one persistent configuration while keeping a recovery copy.
+# Verify the installed content against the prepared file and restore the
+# backup if the verification fails. Log each important outcome by rule ID.
 write_policy() {
     local rule_id="$1" file="$2" pattern="$3" policy="$4"
     local backup_file temp_config_file expected_content installed_content
@@ -112,6 +121,7 @@ write_policy() {
         log "ERROR [$rule_id] Preparation failed: $file"
         return 1
     fi
+    # Read the prepared file before installation for content comparison.
     if ! expected_content=$(cat "$temp_config_file"); then
         rm -f "$temp_config_file"
         log "ERROR [$rule_id] Cannot read prepared file: $file"
@@ -122,6 +132,7 @@ write_policy() {
         log "ERROR [$rule_id] Installation failed: $file"
         return 1
     fi
+    # Restore the original file if the installed content differs.
     if ! installed_content=$(cat "$file") || [[ "$installed_content" != "$expected_content" ]]; then
         if ! cp -p "$backup_file" "$file"; then
             log "ERROR [$rule_id] Rollback failed: $backup_file"
@@ -138,6 +149,7 @@ write_policy() {
 # ============================================================
 
 log "Hardening framework initialized"
+# Check library files and their syntax before loading any hardening functions.
 if ! verify_config_files "FRAMEWORK" "$BASE_DIR/lib/network.sh" \
     "$BASE_DIR/lib/ssh.sh" "$BASE_DIR/lib/identity.sh" "$BASE_DIR/lib/system.sh"; then
     exit 1
@@ -165,6 +177,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != '--list-users' ) ]]; then
     exit 1
 fi
 if [[ "${1:-}" == '--list-users' ]]; then
+    # Preview account cleanup without running any hardening rule.
     list_cleanup_users
     exit $?
 fi
@@ -175,6 +188,15 @@ fi
 
 # Continue with the remaining rules after an individual failure.
 STATUS="PASS"
+
+# Record installed packages before hardening.
+if ! AUDIT_PACKAGES_BEFORE=$(dpkg-query -W -f='${Package} ${db:Status-Status}\n'); then
+    AUDIT_PACKAGES_BEFORE=""
+    log "ERROR [AUDIT] Unable to read initial package state"
+    STATUS="FAIL"
+fi
+
+# Record each failed rule, then continue so the report covers the full run.
 for hardening_function in update_system remove_bloatware install_security_tools \
     configure_firewall harden_kernel configure_password_policy configure_lockout \
     harden_ssh cleanup_users lock_root_password; do
@@ -185,12 +207,25 @@ for hardening_function in update_system remove_bloatware install_security_tools 
     fi
 done
 
+# ============================================================
+# 8. Generate the audit report
+# ============================================================
+
+# Report the observed results after all hardening functions have run.
+if ! generate_audit_report; then
+    log "ERROR [AUDIT] Unable to generate audit report"
+    STATUS="FAIL"
+else
+    log "SUCCESS [AUDIT] Audit report saved"
+fi
+
 # Report the overall result after all rules have been attempted.
 if [[ "$STATUS" == "FAIL" ]]; then
     log "ERROR [FRAMEWORK] Hardening finished with errors"
     echo "Hardening finished with errors. See $LOG_FILE"
     exit 1
 fi
+
 log "SUCCESS [FRAMEWORK] Hardening finished; review runtime warnings and live tests"
 echo "Hardening finished. See $LOG_FILE"
 exit 0

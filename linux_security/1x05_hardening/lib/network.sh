@@ -4,6 +4,9 @@
 # N-01 / N-02 - Firewall hardening
 # ============================================================
 
+# Build a persistent firewall policy from the configured defaults and ports.
+# Create its destination directory, save the policy, and compare the saved
+# content with the intended rules before reporting success.
 configure_firewall() {
     local firewall_dir policy
 
@@ -54,6 +57,8 @@ ALLOW_TCP=$HTTPS_PORT"
 # N-03 - Persistent kernel hardening
 # ============================================================
 
+# Store the IPv4 forwarding and ICMP echo settings in the sysctl file.
+# Verify both saved lines; applying the values at runtime is a separate step.
 harden_kernel() {
     local setting
 
