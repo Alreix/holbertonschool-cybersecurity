@@ -5,21 +5,25 @@
 # ============================================================
 
 # Harden global SSH authentication, user access, and root login settings.
-# Reject invalid allowlists, validate the prepared configuration,
+# Reject invalid specified users, validate the prepared configuration,
 # then install it with backup and reload recovery paths.
 harden_ssh() {
-    local backup_file temp_config_file ssh_state setting username allowed_state
+    local backup_file temp_config_file ssh_state setting username allowed_state user_uid ssh_policy ssh_pattern
     if ! verify_config_files "S-01/S-02" "$SSHD_CONFIG_FILE"; then
         return 1
     fi
-    # Do not install an empty allowlist or one containing unknown users.
-    if [[ "${#ALLOWED_SSH_USERS[@]}" -eq 0 ]]; then
-        log "ERROR [S-01] SSH allowlist is empty"
-        return 1
-    fi
+    # Validate each explicitly allowed account before changing SSH configuration.
     for username in "${ALLOWED_SSH_USERS[@]}"; do
-        if ! id "$username" > /dev/null; then
+        if [[ ! "$username" =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]]; then
+            log "ERROR [S-01] Invalid SSH user name: $username"
+            return 1
+        fi
+        if ! user_uid=$(id -u -- "$username"); then
             log "ERROR [S-01] Unknown SSH user: $username"
+            return 1
+        fi
+        if [[ "$user_uid" == 0 ]]; then
+            log "ERROR [S-01] SSH user has UID 0: $username"
             return 1
         fi
     done
@@ -29,15 +33,20 @@ harden_ssh() {
         return 1
     fi
     log "INFO [S-01/S-02] Backup saved: $backup_file"
-    # Put global directives before Include; retain unrelated lines.
-    if ! temp_config_file=$(prepare_policy_file "$SSHD_CONFIG_FILE" "$backup_file" \
-        '^[[:space:]]*(Port|AllowUsers|PasswordAuthentication|PubkeyAuthentication|PermitRootLogin|KbdInteractiveAuthentication|ChallengeResponseAuthentication)([[:space:]]|=|$)' \
-        "Port $SSH_PORT
-AllowUsers ${ALLOWED_SSH_USERS[*]}
+    # Put global directives before Include; retain unrelated lines and optional AllowUsers.
+    ssh_policy="Port $SSH_PORT
 PasswordAuthentication $SSH_PASSWORD_AUTH
 PubkeyAuthentication $SSH_PUBKEY_AUTH
 PermitRootLogin $SSH_PERMIT_ROOT_LOGIN
-KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
+KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH"
+    ssh_pattern='Port|PasswordAuthentication|PubkeyAuthentication|PermitRootLogin|KbdInteractiveAuthentication|ChallengeResponseAuthentication'
+    if [[ "${#ALLOWED_SSH_USERS[@]}" -gt 0 ]]; then
+        ssh_policy+="
+AllowUsers ${ALLOWED_SSH_USERS[*]}"
+        ssh_pattern="Port|AllowUsers|${ssh_pattern#Port|}"
+    fi
+    if ! temp_config_file=$(prepare_policy_file "$SSHD_CONFIG_FILE" "$backup_file" \
+        "^[[:space:]]*($ssh_pattern)([[:space:]]|=|$)" "$ssh_policy" I); then
         log "ERROR [S-01/S-02] SSH preparation failed"
         return 1
     fi
@@ -57,17 +66,19 @@ KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
         fi
         log "STATE [SSH] $setting (prepared configuration)"
     done
-    # Check the effective port and complete allowlist separately.
+    # Check the effective port and any explicitly configured allowlist separately.
     if [[ "$(printf '%s\n' "$ssh_state" | grep '^port ')" != "port $SSH_PORT" ]]; then
         rm -f "$temp_config_file"
         log "ERROR [SSH] Effective port mismatch"
         return 1
     fi
-    allowed_state=$(printf 'allowusers %s\n' "${ALLOWED_SSH_USERS[@]}")
-    if [[ "$(printf '%s\n' "$ssh_state" | grep '^allowusers ')" != "$allowed_state" ]]; then
-        rm -f "$temp_config_file"
-        log "ERROR [SSH] Effective allowlist mismatch"
-        return 1
+    if [[ "${#ALLOWED_SSH_USERS[@]}" -gt 0 ]]; then
+        allowed_state=$(printf 'allowusers %s\n' "${ALLOWED_SSH_USERS[@]}")
+        if [[ "$(printf '%s\n' "$ssh_state" | grep '^allowusers ')" != "$allowed_state" ]]; then
+            rm -f "$temp_config_file"
+            log "ERROR [SSH] Effective allowlist mismatch"
+            return 1
+        fi
     fi
 
     # Install the validated file and restore the backup if validation fails.
@@ -100,5 +111,9 @@ KbdInteractiveAuthentication $SSH_INTERACTIVE_AUTH" I); then
         log "STATE [SSH] Configuration saved; service not reloaded (lab mode)"
     fi
     log "SUCCESS [S-01/S-02] SSH configuration validated and saved"
-    log "STATE [SSH] Configured port: $SSH_PORT; allowed users: ${ALLOWED_SSH_USERS[*]}"
+    if [[ "${#ALLOWED_SSH_USERS[@]}" -gt 0 ]]; then
+        log "STATE [SSH] Configured port: $SSH_PORT; allowed users: ${ALLOWED_SSH_USERS[*]}"
+    else
+        log "STATE [SSH] Configured port: $SSH_PORT; no new AllowUsers restriction configured"
+    fi
 }

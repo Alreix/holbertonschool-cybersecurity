@@ -124,7 +124,7 @@ SSH (Secure Shell) provides encrypted remote access. The framework restricts aut
 | S-01 | Set `PasswordAuthentication no` and `PubkeyAuthentication yes`. |
 | S-02 | Set `PermitRootLogin no`. |
 
-The module also configures the SSH port, the allowed-user list and `KbdInteractiveAuthentication no`. It backs up `/etc/ssh/sshd_config`, checks the prepared configuration with `sshd -t` and `sshd -T`, and installs it after validation. The installed file is checked again. With `RELOAD_SSH=0`, the service is not reloaded by default, so its running state may still use the previous configuration.
+The module also configures the SSH port and `KbdInteractiveAuthentication no`. The `ALLOWED_SSH_USERS` array is optional: when empty, the framework adds no new `AllowUsers` restriction and preserves existing directives in the main configuration. When populated, it replaces those directives with the specified existing, non-root accounts. Public-key authentication and the ban on direct root login apply in either case. It backs up `/etc/ssh/sshd_config`, checks the prepared configuration with `sshd -t` and `sshd -T`, and installs it after validation. The installed file is checked again. With `RELOAD_SSH=0`, the service is not reloaded by default, so its running state may still use the previous configuration.
 
 ### Identity — `lib/identity.sh`
 
@@ -141,7 +141,7 @@ The module checks that `pam_pwquality` runs before `pam_unix`, and that the auth
 
 The password rule sets `minlen=12` and requires uppercase, lowercase, digit and special characters. It retains `enforce_for_root`. `pam_pwquality` rejects weak passwords by default (`enforcing=1`); this option is not written explicitly in the PAM rule, and a global `pwquality.conf` setting can change the effective behavior. The saved PAM configuration describes the intended policy; live authentication behavior also depends on the active system state. `PASS_MAX_DAYS` applies to newly created accounts and does not change existing accounts retroactively.
 
-Account cleanup excludes the reserved `nobody` UID (65534) and refuses the cleanup if an eligible target is needed for SSH or sudo access. The account list is logged before any deletion. `userdel` is called without `-r` or `-f`.
+Account cleanup excludes the reserved `nobody` UID (65534) and refuses the cleanup if an eligible target is named in `ALLOWED_SSH_USERS` or by `SUDO_USER`. The account list is logged before any deletion. `userdel` is called without `-r` or `-f`. With an empty SSH list, accounts named only in pre-existing `AllowUsers` directives are not automatically protected from cleanup; review candidates and administrative access before running the full framework.
 
 ### System — `lib/system.sh`
 
@@ -201,7 +201,7 @@ Review `config/harden.cfg` before running the framework. Its configuration value
 | `FIREWALL_RULES_FILE` | `/etc/hardening/firewall.rules` | Persistent firewall policy path. |
 | `SYSCTL_FILE` | `/etc/sysctl.conf` | Persistent IPv4 settings path. |
 | `SSHD_CONFIG_FILE` | `/etc/ssh/sshd_config` | SSH server configuration path. |
-| `ALLOWED_SSH_USERS` | `('student')` | Accounts authorized to connect through SSH. |
+| `ALLOWED_SSH_USERS` | `()` | Optional SSH user restriction; an empty array preserves existing `AllowUsers` directives. |
 | `ALLOW_HTTP`, `ALLOW_HTTPS` | `1`, `1` | Enable the corresponding TCP ports (`1` = enabled). |
 | `HTTP_PORT`, `HTTPS_PORT` | `80`, `443` | HTTP and HTTPS TCP ports. |
 | `DEFAULT_INPUT`, `DEFAULT_OUTPUT` | `deny`, `allow` | Default firewall policies. |
@@ -226,7 +226,7 @@ Review `config/harden.cfg` before running the framework. Its configuration value
 | `LOG_FILE` | `/var/log/hardening.log` | Persistent execution log. |
 | `AUDIT_REPORT` | `audit_report.txt` | Audit report path relative to the current working directory. |
 
-The configuration also defines the target system file paths and SSH authentication directives. Library paths are resolved relative to the location of `harden.sh`, whereas the audit report is written in the current working directory. Configuration and library files must be trusted because they are sourced and executed with root privileges.
+To restrict SSH to named accounts, set the array to existing users with nonzero UIDs. For example, `ALLOWED_SSH_USERS=('example_operator' 'example_auditor')` uses two fictitious account names; replace them with real accounts on the target server. An empty array imposes no new user restriction, but it does not guarantee that every account can log in or that working administrative access exists. The configuration also defines the target system file paths and SSH authentication directives. Library paths are resolved relative to the location of `harden.sh`, whereas the audit report is written in the current working directory. Configuration and library files must be trusted because they are sourced and executed with root privileges.
 
 ## Usage
 
@@ -293,7 +293,7 @@ Illustrative excerpt of the report format, not a captured execution:
 [INFO] [H-03] Package present: auditd
 [INFO] [N-03] Persistent: net.ipv4.ip_forward=0
 [INFO] [N-03] Persistent: net.ipv4.icmp_echo_ignore_all=1
-[INFO] [SSH] Configured port: 22; allowed users: student
+[INFO] [SSH] Configured port: 22; no new AllowUsers restriction configured
 [INFO] [SSH] Configuration saved; service not reloaded (lab mode)
 [INFO] [I-04] Root password status: L (locked)
 

@@ -1,0 +1,62 @@
+===============================================
+ HARDENING AUDIT REPORT - 2026-12-11 13:11:28
+===============================================
+
+[INFO] [FRAMEWORK] network library loaded
+[INFO] [FRAMEWORK] ssh library loaded
+[INFO] [FRAMEWORK] identity library loaded
+[INFO] [FRAMEWORK] system library loaded
+[INFO] [H-01] Repository indexes updated
+[INFO] [H-01] Package upgrade completed; review remaining upgrades
+[INFO] [H-02] Package not installed: telnet
+[INFO] [H-02] Package not installed: ftp
+[INFO] [H-02] Package not installed: netcat-traditional
+[INFO] [H-03] Package present: auditd
+[INFO] [H-03] Package present: fail2ban
+[INFO] [H-03] Package present: libpam-pwquality
+[INFO] [N-01/N-02] Firewall policy saved
+[INFO] [N-03] Persistent: net.ipv4.ip_forward=0
+[INFO] [N-03] Persistent: net.ipv4.icmp_echo_ignore_all=1
+[INFO] [N-03] Persistent kernel policy verified
+[INFO] [I-01] Backup saved: /etc/pam.d/common-password.bak.sqFD6U
+[INFO] [I-01] Configuration saved: /etc/pam.d/common-password
+[INFO] [I-01] Backup saved: /etc/login.defs.bak.eJ6Mao
+[INFO] [I-01] Configuration saved: /etc/login.defs
+[INFO] [I-01] password requisite pam_pwquality.so retry=3 minlen=12 ucredit=-1 lcredit=-1 dcredit=-1 ocredit=-1 enforce_for_root
+[INFO] [I-01] Default maximum password age: 90 days
+[INFO] [I-01] Password policy saved; test weak password rejection on a test account
+[INFO] [I-02] Backup saved: /etc/security/faillock.conf.bak.Xid7XM
+[INFO] [I-02] Configuration saved: /etc/security/faillock.conf
+[INFO] [I-02] Backup saved: /etc/pam.d/common-auth.bak.GIcu7v
+[INFO] [I-02] Configuration saved: /etc/pam.d/common-auth
+[INFO] [I-02] Configured failed-login threshold: 5
+[INFO] [I-02] Failed-login policy saved; real PAM test required
+[INFO] [SSH] passwordauthentication no (prepared configuration)
+[INFO] [SSH] pubkeyauthentication yes (prepared configuration)
+[INFO] [SSH] permitrootlogin no (prepared configuration)
+[INFO] [SSH] kbdinteractiveauthentication no (prepared configuration)
+[INFO] [SSH] Configuration saved; service not reloaded (lab mode)
+[INFO] [S-01/S-02] SSH configuration validated and saved
+[INFO] [SSH] Configured port: 22; no new AllowUsers restriction configured
+[INFO] [I-03] No unauthorized regular local accounts found
+[INFO] [I-03] Local account cleanup completed
+[INFO] [I-04] Root password status: L (locked)
+
+[INFO] Firewall policy: /etc/hardening/firewall.rules
+DEFAULT_INPUT=deny
+DEFAULT_OUTPUT=allow
+ALLOW_TCP=22
+ALLOW_TCP=80
+ALLOW_TCP=443
+
+[INFO] 0 unauthorized users removed.
+[INFO] Already installed: auditd
+[INFO] Already installed: fail2ban
+[INFO] Already installed: libpam-pwquality
+[INFO] Already absent: telnet
+[INFO] Already absent: ftp
+[INFO] Already absent: netcat-traditional
+
+===============================================
+ COMPLIANCE STATUS: PASS
+===============================================
