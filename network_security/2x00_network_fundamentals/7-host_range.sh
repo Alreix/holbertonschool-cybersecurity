@@ -1,0 +1,3 @@
+#!/bin/bash
+#!/bin/bash
+IFS='.' read -ra ip <<< "$1"; mask=$(( (0xFFFFFFFF << (32 - $2)) & 0xFFFFFFFF )); masque=($((mask >> 24 & 255)) $((mask >> 16 & 255)) $((mask >> 8 & 255)) $((mask & 255))); for i in 0 1 2 3; do network[i]=$((ip[i] & masque[i])); broadcast[i]=$((network[i] | (~masque[i] & 255))); done; network[3]=$((network[3] + 1)); broadcast[3]=$((broadcast[3] - 1)); printf '%d.%d.%d.%d - %d.%d.%d.%d' "${network[@]}" "${broadcast[@]}"
