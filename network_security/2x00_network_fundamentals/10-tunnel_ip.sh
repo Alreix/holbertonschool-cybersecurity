@@ -1,2 +1,2 @@
 #!/bin/bash
-ip -4 addr show dev tun0 | awk 'inet {print $2}' | cut -d'/' -f1 
+ip addr show dev tun0 | awk '$1 == "inet" {print $2}' | cut -d'/' -f1 
