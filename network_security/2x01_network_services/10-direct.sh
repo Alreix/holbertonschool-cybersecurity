@@ -1,2 +1,2 @@
 #!/bin/bash
-dig @"$1" "$2" +short
+dig @\$1 "$2" +short
