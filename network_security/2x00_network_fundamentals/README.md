@@ -1,6 +1,6 @@
 # Network Fundamentals — IPv4 and Routing Exercises
 
-This module contains twelve short Bash exercises for IPv4 notation, subnet calculations and basic routing inspection. Each script is independent and prints a calculated value or a value from the local network stack. These are learning exercises, not a validated IP address calculator.
+This module contains eleven short Bash exercises for IPv4 notation, subnet calculations and basic routing inspection. Each script is independent and prints a calculated value or a value from the local network stack. These are learning exercises, not a validated IP address calculator.
 
 ## Requirements
 
