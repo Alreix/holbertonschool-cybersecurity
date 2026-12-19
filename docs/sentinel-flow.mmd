@@ -1,0 +1,9 @@
+flowchart LR
+  T["systemd timer"] --> S["Sentinel agent"]
+  C["Local configuration"] --> S
+  S --> P["Process checks"]
+  S --> F["File comparison"]
+  S --> N["Listening ports"]
+  P --> L["JSON event log"]
+  F --> L
+  N --> L

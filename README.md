@@ -80,17 +80,9 @@ These are areas studied through practical work, not claims of professional maste
 
 **Tools and concepts:** Bash, systemd, pgrep, md5sum, ss, structured logging, file integrity checks and basic monitoring.
 
-~~~mermaid
-flowchart LR
-  T["systemd timer"] --> S["Sentinel agent"]
-  C["Local configuration"] --> S
-  S --> P["Process checks"]
-  S --> F["File comparison"]
-  S --> N["Listening ports"]
-  P --> L["JSON event log"]
-  F --> L
-  N --> L
-~~~
+![Sentinel monitoring flow](docs/sentinel-flow.svg)
+
+[View the Mermaid source](docs/sentinel-flow.mmd)
 
 **Limits:** Its process recovery path can execute configured text through eval, MD5 comparisons rely on trusted local baselines, and a socket action may not stop its owning service. Sentinel is not a complete intrusion detection or endpoint protection system.
 
@@ -102,18 +94,9 @@ flowchart LR
 
 **Tools and concepts:** Bash, OpenSSH, sudo, PAM, firewall and package tools, modular design, configuration management, verification and audit reporting.
 
-~~~mermaid
-flowchart LR
-  C["Central configuration"] --> H["Hardening runner"]
-  H --> N["Network policy"]
-  H --> S["SSH policy"]
-  H --> I["Identity policy"]
-  H --> Y["System policy"]
-  N --> A["Verification, logs and audit report"]
-  S --> A
-  I --> A
-  Y --> A
-~~~
+![Linux hardening flow](docs/hardening-flow.svg)
+
+[View the Mermaid source](docs/hardening-flow.mmd)
 
 **Limits:** Actions can affect SSH access, firewall behavior, accounts or packages. The report documents a lab run; it does not certify full compliance with an official standard. There is no global rollback or production-readiness claim.
 

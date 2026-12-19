@@ -1,0 +1,10 @@
+flowchart LR
+  C["Central configuration"] --> H["Hardening runner"]
+  H --> N["Network policy"]
+  H --> S["SSH policy"]
+  H --> I["Identity policy"]
+  H --> Y["System policy"]
+  N --> A["Verification, logs and audit report"]
+  S --> A
+  I --> A
+  Y --> A
